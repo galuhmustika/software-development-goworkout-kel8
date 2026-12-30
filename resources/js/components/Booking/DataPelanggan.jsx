@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import {
   FiUser,
@@ -36,6 +37,7 @@ function DataPelanggan({ dataBooking, updateData }) {
   const labelStyle =
     'mb-2 block text-sm font-semibold text-white'
 
+  // METODE PEMBAYARAN
   const metodePembayaran = [
     {
       id: 'cash',
@@ -57,14 +59,23 @@ function DataPelanggan({ dataBooking, updateData }) {
     },
   ]
 
-  // PILIH MENGGUNAKAN GPS
+  const programGrup = dataBooking.program === 'group'
+
+  // PILIH GPS
   const gunakanLokasiSaatIni = () => {
     setMetodeLokasi('gps')
     setStatusLokasi('')
+    setMemuatLokasi(false)
+
+    // Hapus data lokasi Google Maps sebelumnya
     updateData('maps', '')
+    updateData('latitude', null)
+    updateData('longitude', null)
 
     if (!navigator.geolocation) {
-      setStatusLokasi('Browser tidak mendukung fitur lokasi.')
+      setStatusLokasi(
+        'Browser tidak mendukung fitur lokasi. Silakan gunakan tautan Google Maps.'
+      )
       return
     }
 
@@ -73,14 +84,25 @@ function DataPelanggan({ dataBooking, updateData }) {
 
     navigator.geolocation.getCurrentPosition(
       (posisi) => {
-        updateData('latitude', posisi.coords.latitude)
-        updateData('longitude', posisi.coords.longitude)
+        const latitude = posisi.coords.latitude
+        const longitude = posisi.coords.longitude
+
+        updateData('latitude', latitude)
+        updateData('longitude', longitude)
+
+        // Tetap mengisi field alamat untuk kompatibilitas backend lama
+        updateData(
+          'alamat',
+          `Lokasi GPS: ${latitude}, ${longitude}`
+        )
 
         setStatusLokasi(
-          'Lokasi berhasil didapatkan. Silakan lengkapi alamat rumah.'
+          'Lokasi berhasil didapatkan.'
         )
+
         setMemuatLokasi(false)
       },
+
       (error) => {
         let pesan = 'Tidak dapat mengambil lokasi.'
 
@@ -88,14 +110,17 @@ function DataPelanggan({ dataBooking, updateData }) {
           pesan =
             'Izin lokasi ditolak. Aktifkan izin lokasi browser atau gunakan tautan Google Maps.'
         } else if (error.code === error.POSITION_UNAVAILABLE) {
-          pesan = 'Informasi lokasi tidak tersedia.'
+          pesan =
+            'Informasi lokasi tidak tersedia. Silakan coba kembali.'
         } else if (error.code === error.TIMEOUT) {
-          pesan = 'Waktu permintaan lokasi habis. Silakan coba lagi.'
+          pesan =
+            'Waktu permintaan lokasi habis. Silakan coba kembali.'
         }
 
         setStatusLokasi(pesan)
         setMemuatLokasi(false)
       },
+
       {
         enableHighAccuracy: true,
         timeout: 15000,
@@ -104,26 +129,43 @@ function DataPelanggan({ dataBooking, updateData }) {
     )
   }
 
-  // PILIH MENGGUNAKAN TAUTAN GOOGLE MAPS
+  // PILIH GOOGLE MAPS
   const gunakanTautanMaps = () => {
     setMetodeLokasi('maps')
     setStatusLokasi('')
+    setMemuatLokasi(false)
 
+    // Hapus koordinat GPS sebelumnya
     updateData('latitude', null)
     updateData('longitude', null)
+
+    // Hapus alamat GPS sebelumnya
+    updateData('alamat', '')
+    updateData('maps', '')
   }
 
+  // INPUT TAUTAN GOOGLE MAPS
+  const handleMapsChange = (value) => {
+    updateData('maps', value)
+
+    // Field alamat tetap terisi untuk validasi backend lama
+    updateData(
+      'alamat',
+      value.trim() ? `Lokasi Google Maps: ${value.trim()}` : ''
+    )
+  }
+
+  // PEMBAYARAN
   const pilihPembayaran = (metode) => {
     updateData('metodePembayaran', metode)
   }
-
-  const programGrup = dataBooking.program === 'group'
 
   // PENGINGAT BUKTI PEMBAYARAN
   const PeringatanPembayaran = () => (
     <div className="mt-5 rounded-xl border border-fit-red/30 bg-fit-red/5 p-4 text-left">
       <div className="flex items-center gap-2">
         <FiInfo className="shrink-0 text-fit-red" size={18} />
+
         <h5 className="text-sm font-bold text-white">
           Jangan Lupa Bukti Pembayaran!
         </h5>
@@ -168,7 +210,9 @@ function DataPelanggan({ dataBooking, updateData }) {
               <input
                 type="text"
                 value={dataBooking.nama || ''}
-                onChange={(e) => updateData('nama', e.target.value)}
+                onChange={(e) =>
+                  updateData('nama', e.target.value)
+                }
                 placeholder="Masukkan nama lengkap"
                 className={`${inputStyle} pl-11`}
               />
@@ -212,8 +256,14 @@ function DataPelanggan({ dataBooking, updateData }) {
               <option value="" disabled>
                 Pilih jenis kelamin
               </option>
-              <option value="Laki-laki">Laki-laki</option>
-              <option value="Perempuan">Perempuan</option>
+
+              <option value="Laki-laki">
+                Laki-laki
+              </option>
+
+              <option value="Perempuan">
+                Perempuan
+              </option>
             </select>
           </div>
 
@@ -319,40 +369,22 @@ function DataPelanggan({ dataBooking, updateData }) {
 
       {/* LOKASI LATIHAN */}
       <section className="space-y-5">
+
+        {/* HEADER LOKASI */}
         <div>
           <h3 className="font-bold text-white">
             Lokasi Latihan
           </h3>
 
           <p className="mt-1 text-xs text-gray-soft">
-            Masukkan alamat tempat workout akan dilaksanakan.
+            Tentukan lokasi tempat workout akan dilaksanakan.
           </p>
-        </div>
-
-        {/* ALAMAT LENGKAP */}
-        <div>
-          <label className={labelStyle}>
-            Alamat Lengkap <span className="text-fit-red">*</span>
-          </label>
-
-          <div className="relative">
-            <FiMapPin className="absolute left-4 top-4 text-gray-500" />
-
-            <textarea
-              rows="3"
-              value={dataBooking.alamat || ''}
-              onChange={(e) =>
-                updateData('alamat', e.target.value)
-              }
-              placeholder="Masukkan nama jalan, nomor rumah, kelurahan, kecamatan, dan patokan lokasi."
-              className={`${inputStyle} resize-none pl-11`}
-            />
-          </div>
         </div>
 
         {/* PILIH METODE LOKASI */}
         <div className="space-y-4 rounded-2xl border border-white/10 bg-[#1F1F1F] p-4">
 
+          {/* JUDUL */}
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-fit-red/10 p-3">
               <FiMap className="text-fit-red" size={20} />
@@ -369,9 +401,10 @@ function DataPelanggan({ dataBooking, updateData }) {
             </div>
           </div>
 
-          {/* PILIHAN GPS DAN LINK MAPS */}
-          <div className="grid gap-3 sm:grid-cols-2">
+          {/* PILIHAN METODE */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 
+            {/* GPS */}
             <button
               type="button"
               onClick={gunakanLokasiSaatIni}
@@ -389,25 +422,32 @@ function DataPelanggan({ dataBooking, updateData }) {
                 : 'Gunakan Lokasi Saat Ini'}
             </button>
 
+            {/* GOOGLE MAPS */}
             <button
               type="button"
               onClick={gunakanTautanMaps}
+              disabled={memuatLokasi}
               className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${
                 metodeLokasi === 'maps'
                   ? 'border-fit-red bg-fit-red/10 text-fit-red'
                   : 'border-white/10 bg-black/30 text-gray-soft hover:border-fit-red/50'
-              }`}
+              } disabled:cursor-not-allowed disabled:opacity-50`}
             >
               <FiLink size={17} />
               Gunakan Tautan Google Maps
             </button>
           </div>
 
-          {/* STATUS GPS */}
+          {/* TAMPILAN GPS */}
           {metodeLokasi === 'gps' && (
             <div className="space-y-3">
+
               <div className="flex min-h-[150px] flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/40 p-5 text-center">
-                <FiMapPin size={30} className="mb-3 text-fit-red" />
+
+                <FiMapPin
+                  size={30}
+                  className="mb-3 text-fit-red"
+                />
 
                 <p className="text-sm font-semibold text-white">
                   Lokasi GPS
@@ -436,59 +476,74 @@ function DataPelanggan({ dataBooking, updateData }) {
 
               <p className="text-xs leading-relaxed text-gray-soft">
                 <FiInfo className="mr-1 inline text-fit-red" />
-                Tautan Google Maps tidak perlu diisi karena lokasi
-                sudah menggunakan koordinat GPS.
+                Lokasi akan disimpan berdasarkan koordinat GPS.
               </p>
             </div>
           )}
 
-          {/* INPUT LINK MAPS */}
+          {/* INPUT GOOGLE MAPS */}
           {metodeLokasi === 'maps' && (
             <div className="space-y-3">
+
               <div>
                 <label className={labelStyle}>
                   Tautan Google Maps{' '}
                   <span className="text-fit-red">*</span>
                 </label>
 
-                <input
-                  type="url"
-                  value={dataBooking.maps || ''}
-                  onChange={(e) =>
-                    updateData('maps', e.target.value)
-                  }
-                  placeholder="Tempel tautan Google Maps di sini"
-                  className={inputStyle}
-                />
+                <div className="relative">
+                  <FiLink className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+
+                  <input
+                    type="url"
+                    value={dataBooking.maps || ''}
+                    onChange={(e) =>
+                      handleMapsChange(e.target.value)
+                    }
+                    placeholder="Tempel tautan Google Maps di sini"
+                    className={`${inputStyle} pl-11`}
+                  />
+                </div>
               </div>
 
               <p className="text-xs leading-relaxed text-gray-soft">
                 <FiInfo className="mr-1 inline text-fit-red" />
-                Tempel tautan lokasi rumah dari Google Maps.
-                Kamu tidak perlu menggunakan GPS.
+                Buka Google Maps, pilih lokasi rumah, lalu salin
+                tautannya dan tempelkan di sini.
               </p>
             </div>
           )}
 
           {/* BELUM MEMILIH METODE */}
           {!metodeLokasi && (
-            <div className="rounded-xl border border-dashed border-white/20 bg-black/30 p-4 text-center">
+            <div className="rounded-xl border border-dashed border-white/20 bg-black/30 p-5 text-center">
+
               <FiMapPin
-                size={25}
-                className="mx-auto mb-2 text-gray-soft"
+                size={28}
+                className="mx-auto mb-3 text-gray-soft"
               />
 
-              <p className="text-xs leading-relaxed text-gray-soft">
+              <p className="text-sm font-semibold text-white">
+                Lokasi Belum Dipilih
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-gray-soft">
                 Silakan pilih Gunakan Lokasi Saat Ini atau
                 Gunakan Tautan Google Maps.
               </p>
             </div>
           )}
 
+          {/* STATUS LOKASI */}
           {statusLokasi && (
-            <p className="text-xs leading-relaxed text-gray-soft">
+            <div className={`rounded-lg border p-3 text-xs leading-relaxed ${
+              dataBooking.latitude != null &&
+              dataBooking.longitude != null
+                ? 'border-green-500/30 bg-green-500/10 text-green-400'
+                : 'border-fit-red/30 bg-fit-red/5 text-gray-soft'
+            }`}>
               {statusLokasi}
-            </p>
+            </div>
           )}
         </div>
       </section>
@@ -497,6 +552,7 @@ function DataPelanggan({ dataBooking, updateData }) {
 
       {/* METODE PEMBAYARAN */}
       <section className="space-y-5">
+
         <div>
           <h3 className="font-bold text-white">
             Metode Pembayaran
@@ -507,9 +563,12 @@ function DataPelanggan({ dataBooking, updateData }) {
           </p>
         </div>
 
+        {/* PILIHAN PEMBAYARAN */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+
           {metodePembayaran.map((metode) => {
             const Icon = metode.icon
+
             const terpilih =
               dataBooking.metodePembayaran === metode.id
 
@@ -527,7 +586,9 @@ function DataPelanggan({ dataBooking, updateData }) {
                 <Icon
                   size={22}
                   className={
-                    terpilih ? 'text-fit-red' : 'text-gray-soft'
+                    terpilih
+                      ? 'text-fit-red'
+                      : 'text-gray-soft'
                   }
                 />
 
@@ -546,6 +607,7 @@ function DataPelanggan({ dataBooking, updateData }) {
         {/* DETAIL CASH */}
         {dataBooking.metodePembayaran === 'cash' && (
           <div className="rounded-xl border border-fit-red/30 bg-fit-red/5 p-4">
+
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <FiInfo className="text-fit-red" />
               Pembayaran Cash
@@ -561,6 +623,7 @@ function DataPelanggan({ dataBooking, updateData }) {
         {/* DETAIL QRIS */}
         {dataBooking.metodePembayaran === 'qris' && (
           <div className="rounded-xl border border-white/10 bg-[#1F1F1F] p-5 text-center">
+
             <FiCreditCard
               className="mx-auto mb-2 text-fit-red"
               size={22}
@@ -590,6 +653,7 @@ function DataPelanggan({ dataBooking, updateData }) {
         {/* DETAIL TRANSFER BRI */}
         {dataBooking.metodePembayaran === 'transfer_bri' && (
           <div className="rounded-xl border border-white/10 bg-[#1F1F1F] p-5">
+
             <div className="flex items-center gap-2">
               <FiCreditCard className="text-fit-red" size={22} />
 
