@@ -1,9 +1,9 @@
 @import 'tailwindcss';
-
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source '../views';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-fit-red: #F01E2C;
+    --color-black-88: #1F1F1F;
+    --color-gray-soft: #B8B8B8;
+    --font-sans: 'Poppins', sans-serif;
 }
