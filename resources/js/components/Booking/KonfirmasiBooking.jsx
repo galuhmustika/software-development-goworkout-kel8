@@ -1,412 +1,659 @@
 
+import { useState } from 'react'
 import {
   FiUser,
   FiPhone,
   FiUsers,
-  FiCalendar,
-  FiClock,
   FiMapPin,
+  FiNavigation,
   FiTarget,
   FiHeart,
   FiCreditCard,
-  FiExternalLink,
+  FiMap,
   FiInfo,
+  FiLink,
 } from 'react-icons/fi'
 
-const HARGA_PROGRAM = {
-  personal: 30000,
-  group: 25000,
-}
+function DataPelanggan({ dataBooking, updateData }) {
+  const [statusLokasi, setStatusLokasi] = useState('')
+  const [memuatLokasi, setMemuatLokasi] = useState(false)
 
-const HARGA_TRANSPORTASI_PER_KM = 5000
+  const [metodeLokasi, setMetodeLokasi] = useState(() => {
+    if (
+      dataBooking.latitude != null &&
+      dataBooking.longitude != null
+    ) {
+      return 'gps'
+    }
 
-const daftarPembayaran = {
-  cash: 'Cash',
-  qris: 'QRIS',
-  transfer_bri: 'Transfer BRI',
-}
+    if (dataBooking.maps) return 'maps'
 
-function KonfirmasiBooking({ dataBooking = {} }) {
-  const {
-    program,
-    namaPelatih,
-    tanggal,
-    jam,
-    nama,
-    whatsapp,
-    jenisKelamin,
-    jumlahPeserta,
-    kondisi,
-    tujuan,
-    alamat,
-    maps,
-    latitude,
-    longitude,
-    metodePembayaran,
-    jarakKm,
-  } = dataBooking
+    return ''
+  })
 
-  // JUMLAH PESERTA
-  const jumlah =
-    program === 'personal'
-      ? 1
-      : Math.max(1, Number(jumlahPeserta) || 1)
+  const inputStyle =
+    'w-full rounded-xl border border-white/10 bg-[#1F1F1F] px-4 py-3 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-fit-red'
 
-  // NAMA PROGRAM
-  const namaProgram =
-    program === 'personal'
-      ? 'Personal Home'
-      : program === 'group'
-        ? 'Group Home'
-        : '-'
+  const labelStyle =
+    'mb-2 block text-sm font-semibold text-white'
 
-  // HARGA PROGRAM PER PESERTA
-  const hargaPerPeserta = HARGA_PROGRAM[program] || 0
+  const metodePembayaran = [
+    {
+      id: 'cash',
+      nama: 'Cash',
+      deskripsi: 'Bayar secara tunai',
+      icon: FiCreditCard,
+    },
+    {
+      id: 'qris',
+      nama: 'QRIS',
+      deskripsi: 'Bayar melalui QRIS',
+      icon: FiCreditCard,
+    },
+    {
+      id: 'transfer_bri',
+      nama: 'Transfer BRI',
+      deskripsi: 'Transfer melalui bank',
+      icon: FiCreditCard,
+    },
+  ]
 
-  // TOTAL BIAYA PROGRAM
-  const biayaProgram = hargaPerPeserta * jumlah
+  // PILIH MENGGUNAKAN GPS
+  const gunakanLokasiSaatIni = () => {
+    setMetodeLokasi('gps')
+    setStatusLokasi('')
+    updateData('maps', '')
 
-  // VALIDASI JARAK
-  const jarakTersedia =
-    jarakKm !== null &&
-    jarakKm !== undefined &&
-    jarakKm !== '' &&
-    Number.isFinite(Number(jarakKm)) &&
-    Number(jarakKm) >= 0
+    if (!navigator.geolocation) {
+      setStatusLokasi(
+        'Browser tidak mendukung fitur lokasi.'
+      )
+      return
+    }
 
-  // BIAYA TRANSPORTASI
-  // Dihitung satu kali untuk seluruh kelompok
-  const biayaTransportasi = jarakTersedia
-    ? HARGA_TRANSPORTASI_PER_KM * Number(jarakKm)
-    : null
+    setMemuatLokasi(true)
+    setStatusLokasi('Meminta izin akses lokasi...')
 
-  // TOTAL ESTIMASI
-  const totalEstimasi =
-    biayaTransportasi !== null
-      ? biayaProgram + biayaTransportasi
-      : null
+    navigator.geolocation.getCurrentPosition(
+      (posisi) => {
+        updateData(
+          'latitude',
+          posisi.coords.latitude
+        )
 
-  // FORMAT RUPIAH
-  const formatRupiah = (angka) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(angka)
+        updateData(
+          'longitude',
+          posisi.coords.longitude
+        )
 
-  // FORMAT TANGGAL
-  const formatTanggal = (value) => {
-    if (!value) return '-'
+        setStatusLokasi(
+          'Lokasi berhasil didapatkan.'
+        )
 
-    const date = new Date(`${value}T00:00:00`)
+        setMemuatLokasi(false)
+      },
 
-    if (Number.isNaN(date.getTime())) return value
+      (error) => {
+        updateData('latitude', null)
+        updateData('longitude', null)
 
-    return date.toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
+        let pesan = 'Tidak dapat mengambil lokasi.'
+
+        if (error.code === error.PERMISSION_DENIED) {
+          pesan =
+            'Izin lokasi ditolak. Aktifkan izin lokasi browser atau gunakan Google Maps.'
+        } else if (
+          error.code === error.POSITION_UNAVAILABLE
+        ) {
+          pesan =
+            'Informasi lokasi tidak tersedia.'
+        } else if (error.code === error.TIMEOUT) {
+          pesan =
+            'Waktu permintaan lokasi habis. Silakan coba kembali.'
+        }
+
+        setStatusLokasi(pesan)
+        setMemuatLokasi(false)
+      },
+
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    )
   }
 
-  // KOMPONEN BARIS INFORMASI
-  const BarisInformasi = ({ icon: Icon, label, value }) => (
-    <div className="flex items-start gap-3">
-      <Icon
-        className="mt-0.5 shrink-0 text-fit-red"
-        size={18}
-      />
+  // PILIH TAUTAN GOOGLE MAPS
+  const gunakanTautanMaps = () => {
+    setMetodeLokasi('maps')
+    setStatusLokasi('')
+    setMemuatLokasi(false)
 
-      <div className="min-w-0">
-        <p className="text-xs text-gray-soft">
-          {label}
-        </p>
+    updateData('latitude', null)
+    updateData('longitude', null)
+    updateData('maps', '')
+  }
 
-        <p className="mt-1 break-words text-sm font-medium text-white">
-          {value || '-'}
-        </p>
+  // PEMBAYARAN
+  const pilihPembayaran = (metode) => {
+    updateData('metodePembayaran', metode)
+  }
+
+  const programGrup =
+    dataBooking.program === 'group'
+
+  // PERINGATAN BUKTI PEMBAYARAN
+  const PeringatanPembayaran = () => (
+    <div className="mt-5 rounded-xl border border-fit-red/30 bg-fit-red/5 p-4 text-left">
+      <div className="flex items-center gap-2">
+        <FiInfo
+          className="shrink-0 text-fit-red"
+          size={18}
+        />
+
+        <h5 className="text-sm font-bold text-white">
+          Jangan Lupa Bukti Pembayaran!
+        </h5>
       </div>
+
+      <p className="mt-2 text-xs leading-relaxed text-gray-soft">
+        Setelah pembayaran berhasil, simpan atau screenshot
+        bukti transaksi dari aplikasi pembayaranmu. Bukti
+        pembayaran dapat dilampirkan saat menghubungi admin
+        melalui WhatsApp pada halaman booking berhasil.
+      </p>
     </div>
   )
 
-  // KOMPONEN KARTU BAGIAN
-  const BagianKonfirmasi = ({ judul, children }) => (
-    <section className="rounded-xl border border-white/10 bg-black/20 p-5">
-      <h3 className="mb-5 font-bold text-white">
-        {judul}
-      </h3>
-
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {children}
-      </div>
-    </section>
-  )
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
 
       {/* HEADER */}
       <div>
         <h2 className="text-xl font-bold text-white sm:text-2xl">
-          Konfirmasi Booking
+          Data Pelanggan
         </h2>
 
         <p className="mt-2 text-sm text-gray-soft">
-          Periksa kembali seluruh informasi booking sebelum
-          dikirim kepada admin Go WorkOut Kediri.
+          Lengkapi informasi diri dan lokasi latihan kamu.
         </p>
       </div>
 
-      {/* PROGRAM DAN PELATIH */}
-      <BagianKonfirmasi judul="Program & Pelatih">
-        <BarisInformasi
-          icon={FiUsers}
-          label="Program Workout"
-          value={namaProgram}
-        />
-
-        <BarisInformasi
-          icon={FiUser}
-          label="Pelatih"
-          value={namaPelatih || '-'}
-        />
-
-        <BarisInformasi
-          icon={FiUsers}
-          label="Jumlah Peserta"
-          value={`${jumlah} orang`}
-        />
-
-        <BarisInformasi
-          icon={FiCreditCard}
-          label="Harga Program"
-          value={
-            program === 'personal'
-              ? 'Rp30.000 / sesi'
-              : program === 'group'
-                ? 'Rp25.000 / orang'
-                : '-'
-          }
-        />
-      </BagianKonfirmasi>
-
-      {/* JADWAL */}
-      <BagianKonfirmasi judul="Jadwal Workout">
-        <BarisInformasi
-          icon={FiCalendar}
-          label="Tanggal Workout"
-          value={formatTanggal(tanggal)}
-        />
-
-        <BarisInformasi
-          icon={FiClock}
-          label="Jam Workout"
-          value={jam}
-        />
-      </BagianKonfirmasi>
-
       {/* DATA PELANGGAN */}
-      <BagianKonfirmasi judul="Data Pelanggan">
-        <BarisInformasi
-          icon={FiUser}
-          label="Nama Lengkap"
-          value={nama}
-        />
+      <section className="space-y-5">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
-        <BarisInformasi
-          icon={FiPhone}
-          label="Nomor WhatsApp"
-          value={whatsapp}
-        />
+          {/* NAMA */}
+          <div>
+            <label className={labelStyle}>
+              Nama Lengkap <span className="text-fit-red">*</span>
+            </label>
 
-        <BarisInformasi
-          icon={FiUser}
-          label="Jenis Kelamin"
-          value={jenisKelamin}
-        />
+            <div className="relative">
+              <FiUser className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
 
-        <BarisInformasi
-          icon={FiCreditCard}
-          label="Metode Pembayaran"
-          value={daftarPembayaran[metodePembayaran] || '-'}
-        />
-      </BagianKonfirmasi>
+              <input
+                type="text"
+                value={dataBooking.nama || ''}
+                onChange={(e) =>
+                  updateData('nama', e.target.value)
+                }
+                placeholder="Masukkan nama lengkap"
+                className={`${inputStyle} pl-11`}
+              />
+            </div>
+          </div>
 
-      {/* LOKASI */}
-      <section className="rounded-xl border border-white/10 bg-black/20 p-5">
-        <h3 className="mb-5 font-bold text-white">
-          Lokasi Workout
-        </h3>
+          {/* WHATSAPP */}
+          <div>
+            <label className={labelStyle}>
+              Nomor WhatsApp <span className="text-fit-red">*</span>
+            </label>
 
-        <div className="space-y-5">
-          <BarisInformasi
-            icon={FiMapPin}
-            label="Alamat Lengkap"
-            value={alamat}
-          />
+            <div className="relative">
+              <FiPhone className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
 
-          {maps ? (
-            <a
-              href={maps}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-fit-red transition hover:text-white"
+              <input
+                type="tel"
+                value={dataBooking.whatsapp || ''}
+                onChange={(e) =>
+                  updateData('whatsapp', e.target.value)
+                }
+                placeholder="Contoh: 081234567890"
+                className={`${inputStyle} pl-11`}
+              />
+            </div>
+          </div>
+
+          {/* JENIS KELAMIN */}
+          <div>
+            <label className={labelStyle}>
+              Jenis Kelamin <span className="text-fit-red">*</span>
+            </label>
+
+            <select
+              value={dataBooking.jenisKelamin || ''}
+              onChange={(e) =>
+                updateData('jenisKelamin', e.target.value)
+              }
+              className={inputStyle}
             >
-              <FiMapPin size={17} />
-              Lihat Lokasi di Google Maps
-              <FiExternalLink size={14} />
-            </a>
-          ) : (
-            <p className="text-xs text-gray-soft">
-              Tautan Google Maps belum ditambahkan.
-            </p>
+              <option value="" disabled>
+                Pilih jenis kelamin
+              </option>
+
+              <option value="Laki-laki">
+                Laki-laki
+              </option>
+
+              <option value="Perempuan">
+                Perempuan
+              </option>
+            </select>
+          </div>
+
+          {/* JUMLAH PESERTA GROUP */}
+          {programGrup && (
+            <div>
+              <label className={labelStyle}>
+                Jumlah Peserta <span className="text-fit-red">*</span>
+              </label>
+
+              <div className="relative">
+                <FiUsers className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+
+                <input
+                  type="number"
+                  min="2"
+                  value={dataBooking.jumlahPeserta || '2'}
+                  onChange={(e) =>
+                    updateData('jumlahPeserta', e.target.value)
+                  }
+                  placeholder="Masukkan jumlah peserta"
+                  className={`${inputStyle} pl-11`}
+                />
+              </div>
+
+              <p className="mt-2 text-xs text-gray-soft">
+                Program Group Home diikuti minimal 2 orang.
+              </p>
+            </div>
           )}
 
-          {latitude != null && longitude != null && (
-            <BarisInformasi
-              icon={FiMapPin}
-              label="Koordinat GPS"
-              value={`${latitude}, ${longitude}`}
-            />
+          {/* JUMLAH PESERTA PERSONAL */}
+          {!programGrup && (
+            <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
+              <p className="text-xs text-gray-soft">
+                Jumlah Peserta
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-white">
+                1 Orang
+              </p>
+
+              <p className="mt-1 text-xs text-gray-soft">
+                Program Personal Home otomatis untuk 1 orang.
+              </p>
+            </div>
           )}
         </div>
       </section>
+
+      <div className="border-t border-white/10" />
 
       {/* INFORMASI LATIHAN */}
-      <section className="rounded-xl border border-white/10 bg-black/20 p-5">
-        <h3 className="mb-5 font-bold text-white">
-          Informasi Latihan
-        </h3>
-
-        <div className="space-y-5">
-          <BarisInformasi
-            icon={FiTarget}
-            label="Tujuan Latihan"
-            value={tujuan || 'Tidak diisi'}
-          />
-
-          <BarisInformasi
-            icon={FiHeart}
-            label="Kondisi Kesehatan"
-            value={kondisi || 'Tidak diisi'}
-          />
-        </div>
-      </section>
-
-      {/* ESTIMASI BIAYA */}
-      <section className="overflow-hidden rounded-xl border border-fit-red/30 bg-[#1F1F1F]">
-        <div className="border-b border-white/10 p-5">
+      <section className="space-y-5">
+        <div>
           <h3 className="font-bold text-white">
-            Estimasi Biaya Booking
+            Informasi Latihan
           </h3>
 
           <p className="mt-1 text-xs text-gray-soft">
-            Perkiraan biaya berdasarkan program dan jarak lokasi latihan.
+            Informasi ini membantu pelatih menyesuaikan latihan.
           </p>
         </div>
 
-        <div className="space-y-4 p-5">
+        {/* KONDISI KESEHATAN */}
+        <div>
+          <label className={labelStyle}>
+            <FiHeart className="mr-2 inline text-fit-red" />
+            Deskripsi Kondisi Kesehatan
+          </label>
 
-          {/* BIAYA PROGRAM */}
-          <div className="flex items-start justify-between gap-4 text-sm">
-            <div>
-              <p className="font-medium text-white">
-                Biaya Program
-              </p>
-
-              <p className="mt-1 text-xs text-gray-soft">
-                {formatRupiah(hargaPerPeserta)} × {jumlah} peserta
-              </p>
-            </div>
-
-            <p className="font-semibold text-white">
-              {formatRupiah(biayaProgram)}
-            </p>
-          </div>
-
-          {/* BIAYA TRANSPORTASI */}
-          <div className="flex items-start justify-between gap-4 text-sm">
-            <div>
-              <p className="font-medium text-white">
-                Biaya Transportasi
-              </p>
-
-              <p className="mt-1 text-xs text-gray-soft">
-                {jarakTersedia
-                  ? `${Number(jarakKm).toLocaleString('id-ID')} km × Rp5.000`
-                  : 'Menunggu perhitungan jarak'}
-              </p>
-            </div>
-
-            <p className="font-semibold text-white">
-              {biayaTransportasi !== null
-                ? formatRupiah(biayaTransportasi)
-                : 'Belum tersedia'}
-            </p>
-          </div>
-
-          <div className="border-t border-white/10" />
-
-          {/* TOTAL ESTIMASI */}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="font-bold text-white">
-                Total Estimasi
-              </p>
-
-              <p className="mt-1 text-xs text-gray-soft">
-                {jarakTersedia
-                  ? 'Biaya program + transportasi'
-                  : 'Total menunggu perhitungan jarak'}
-              </p>
-            </div>
-
-            <p className="text-xl font-bold text-fit-red">
-              {totalEstimasi !== null
-                ? formatRupiah(totalEstimasi)
-                : 'Belum tersedia'}
-            </p>
-          </div>
-        </div>
-
-        {/* CATATAN BIAYA */}
-        <div className="flex items-start gap-3 border-t border-white/10 bg-fit-red/5 p-4">
-          <FiInfo
-            className="mt-0.5 shrink-0 text-fit-red"
-            size={18}
+          <textarea
+            rows="3"
+            value={dataBooking.kondisi || ''}
+            onChange={(e) =>
+              updateData('kondisi', e.target.value)
+            }
+            placeholder="Contoh: Memiliki riwayat cedera lutut, asma, atau kondisi khusus lainnya. Jika tidak ada, tuliskan Tidak ada."
+            className={`${inputStyle} resize-none`}
           />
+        </div>
 
-          <p className="text-xs leading-relaxed text-gray-soft">
-            Biaya transportasi sebesar Rp5.000 per kilometer.
-            Untuk Group Home, biaya transportasi hanya dihitung
-            satu kali untuk seluruh kelompok, bukan per orang.
-            Estimasi akhir menunggu verifikasi jarak dan konfirmasi admin.
-          </p>
+        {/* TUJUAN LATIHAN */}
+        <div>
+          <label className={labelStyle}>
+            <FiTarget className="mr-2 inline text-fit-red" />
+            Tujuan Latihan
+          </label>
+
+          <textarea
+            rows="3"
+            value={dataBooking.tujuan || ''}
+            onChange={(e) =>
+              updateData('tujuan', e.target.value)
+            }
+            placeholder="Contoh: Membentuk otot, menurunkan berat badan, meningkatkan stamina, atau menjaga kebugaran."
+            className={`${inputStyle} resize-none`}
+          />
         </div>
       </section>
 
-      {/* STATUS BOOKING */}
-      <div className="flex items-start gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
-        <FiInfo
-          className="mt-0.5 shrink-0 text-yellow-400"
-          size={18}
-        />
+      <div className="border-t border-white/10" />
+
+      {/* TITIK LOKASI */}
+      <section className="space-y-4">
+
+        <div className="space-y-4 rounded-2xl border border-white/10 bg-[#1F1F1F] p-4">
+
+          {/* HEADER LOKASI */}
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-fit-red/10 p-3">
+              <FiMap className="text-fit-red" size={20} />
+            </div>
+
+            <div className="flex-1">
+              <h4 className="text-sm font-semibold text-white">
+                Tentukan Titik Lokasi
+              </h4>
+
+              <p className="mt-1 text-xs leading-relaxed text-gray-soft">
+                Pilih salah satu cara untuk menentukan titik lokasi latihan.
+              </p>
+            </div>
+          </div>
+
+          {/* PILIHAN METODE LOKASI */}
+          <div className="grid gap-3 sm:grid-cols-2">
+
+            {/* GPS */}
+            <button
+              type="button"
+              onClick={gunakanLokasiSaatIni}
+              disabled={memuatLokasi}
+              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${
+                metodeLokasi === 'gps'
+                  ? 'border-fit-red bg-fit-red/10 text-fit-red'
+                  : 'border-white/10 bg-black/30 text-gray-soft hover:border-fit-red/50'
+              } disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <FiNavigation size={17} />
+
+              {memuatLokasi
+                ? 'Mengambil lokasi...'
+                : 'Gunakan Lokasi Saat Ini'}
+            </button>
+
+            {/* GOOGLE MAPS */}
+            <button
+              type="button"
+              onClick={gunakanTautanMaps}
+              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-xs font-semibold transition ${
+                metodeLokasi === 'maps'
+                  ? 'border-fit-red bg-fit-red/10 text-fit-red'
+                  : 'border-white/10 bg-black/30 text-gray-soft hover:border-fit-red/50'
+              }`}
+            >
+              <FiLink size={17} />
+              Gunakan Tautan Google Maps
+            </button>
+          </div>
+
+          {/* TAMPILAN GPS */}
+          {metodeLokasi === 'gps' && (
+            <div className="space-y-3">
+
+              <div className="flex min-h-[150px] flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/40 p-5 text-center">
+
+                <FiMapPin
+                  size={30}
+                  className="mb-3 text-fit-red"
+                />
+
+                <p className="text-sm font-semibold text-white">
+                  Lokasi GPS
+                </p>
+
+                {dataBooking.latitude != null &&
+                dataBooking.longitude != null ? (
+                  <>
+                    <p className="mt-2 text-xs text-gray-soft">
+                      Lokasi berhasil didapatkan.
+                    </p>
+
+                    <p className="mt-2 rounded-lg bg-white/5 px-3 py-2 text-xs text-gray-soft">
+                      {Number(dataBooking.latitude).toFixed(6)},{' '}
+                      {Number(dataBooking.longitude).toFixed(6)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-soft">
+                    {memuatLokasi
+                      ? 'Sedang mengambil koordinat lokasi...'
+                      : 'Belum ada koordinat. Silakan coba kembali.'}
+                  </p>
+                )}
+              </div>
+
+              <p className="text-xs leading-relaxed text-gray-soft">
+                <FiInfo className="mr-1 inline text-fit-red" />
+                Lokasi sudah menggunakan koordinat GPS. Tidak perlu mengisi tautan Google Maps.
+              </p>
+            </div>
+          )}
+
+          {/* TAMPILAN TAUTAN GOOGLE MAPS */}
+          {metodeLokasi === 'maps' && (
+            <div className="space-y-3">
+
+              <div>
+                <label className={labelStyle}>
+                  Tautan Google Maps{' '}
+                  <span className="text-fit-red">*</span>
+                </label>
+
+                <input
+                  type="url"
+                  value={dataBooking.maps || ''}
+                  onChange={(e) =>
+                    updateData('maps', e.target.value)
+                  }
+                  placeholder="Tempel tautan Google Maps di sini"
+                  className={inputStyle}
+                />
+              </div>
+
+              <p className="text-xs leading-relaxed text-gray-soft">
+                <FiInfo className="mr-1 inline text-fit-red" />
+                Tempel tautan lokasi latihan dari Google Maps. Kamu tidak perlu menggunakan GPS.
+              </p>
+            </div>
+          )}
+
+          {/* BELUM MEMILIH */}
+          {!metodeLokasi && (
+            <div className="rounded-xl border border-dashed border-white/20 bg-black/30 p-5 text-center">
+
+              <FiMapPin
+                size={28}
+                className="mx-auto mb-2 text-gray-soft"
+              />
+
+              <p className="text-xs leading-relaxed text-gray-soft">
+                Silakan pilih salah satu metode lokasi di atas.
+              </p>
+            </div>
+          )}
+
+          {/* STATUS LOKASI */}
+          {statusLokasi && (
+            <p className="text-xs leading-relaxed text-gray-soft">
+              {statusLokasi}
+            </p>
+          )}
+
+        </div>
+      </section>
+
+      <div className="border-t border-white/10" />
+
+      {/* METODE PEMBAYARAN */}
+      <section className="space-y-5">
 
         <div>
-          <p className="text-sm font-semibold text-white">
-            Menunggu Konfirmasi Admin
-          </p>
+          <h3 className="font-bold text-white">
+            Metode Pembayaran
+          </h3>
 
-          <p className="mt-1 text-xs leading-relaxed text-gray-soft">
-            Jadwal dan biaya akhir akan diperiksa oleh admin
-            sebelum booking dinyatakan berhasil.
+          <p className="mt-1 text-xs text-gray-soft">
+            Pilih metode pembayaran yang ingin kamu gunakan.
           </p>
         </div>
-      </div>
 
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+
+          {metodePembayaran.map((metode) => {
+            const Icon = metode.icon
+
+            const terpilih =
+              dataBooking.metodePembayaran === metode.id
+
+            return (
+              <button
+                key={metode.id}
+                type="button"
+                onClick={() => pilihPembayaran(metode.id)}
+                className={`rounded-xl border p-4 text-left transition ${
+                  terpilih
+                    ? 'border-fit-red bg-fit-red/10'
+                    : 'border-white/10 bg-[#1F1F1F] hover:border-white/30'
+                }`}
+              >
+                <Icon
+                  size={22}
+                  className={
+                    terpilih
+                      ? 'text-fit-red'
+                      : 'text-gray-soft'
+                  }
+                />
+
+                <p className="mt-3 text-sm font-bold text-white">
+                  {metode.nama}
+                </p>
+
+                <p className="mt-1 text-xs text-gray-soft">
+                  {metode.deskripsi}
+                </p>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* DETAIL CASH */}
+        {dataBooking.metodePembayaran === 'cash' && (
+          <div className="rounded-xl border border-fit-red/30 bg-fit-red/5 p-4">
+
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <FiInfo className="text-fit-red" />
+              Pembayaran Cash
+            </div>
+
+            <p className="mt-2 text-xs leading-relaxed text-gray-soft">
+              Pembayaran dilakukan secara tunai sesuai instruksi
+              admin Go Work Out Kediri.
+            </p>
+          </div>
+        )}
+
+        {/* DETAIL QRIS */}
+        {dataBooking.metodePembayaran === 'qris' && (
+          <div className="rounded-xl border border-white/10 bg-[#1F1F1F] p-5 text-center">
+
+            <FiCreditCard
+              className="mx-auto mb-2 text-fit-red"
+              size={22}
+            />
+
+            <h4 className="font-semibold text-white">
+              Pembayaran melalui QRIS
+            </h4>
+
+            <div className="mx-auto mt-4 flex w-full max-w-[260px] items-center justify-center rounded-xl bg-white p-3">
+              <img
+                src="/images/qris.jpeg"
+                alt="Barcode QRIS Go Work Out Kediri"
+                className="h-auto w-full object-contain"
+              />
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-gray-soft">
+              Scan barcode QRIS di atas menggunakan aplikasi
+              pembayaran yang mendukung QRIS.
+            </p>
+
+            <PeringatanPembayaran />
+          </div>
+        )}
+
+        {/* DETAIL TRANSFER BRI */}
+        {dataBooking.metodePembayaran === 'transfer_bri' && (
+          <div className="rounded-xl border border-white/10 bg-[#1F1F1F] p-5">
+
+            <div className="flex items-center gap-2">
+              <FiCreditCard
+                className="text-fit-red"
+                size={22}
+              />
+
+              <h4 className="font-semibold text-white">
+                Transfer Bank BRI
+              </h4>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-gray-soft">
+              Silakan lakukan transfer melalui rekening BRI
+              Go Work Out Kediri.
+            </p>
+
+            <div className="mt-4 rounded-xl bg-black/40 p-4">
+              <p className="text-xs text-gray-soft">
+                Nomor Rekening
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-white">
+                625401026220536
+              </p>
+            </div>
+
+            <div className="mt-3 rounded-xl bg-black/40 p-4">
+              <p className="text-xs text-gray-soft">
+                Atas Nama
+              </p>
+
+              <p className="mt-1 text-sm font-semibold text-white">
+                Elok Ayu
+              </p>
+            </div>
+
+            <PeringatanPembayaran />
+          </div>
+        )}
+      </section>
     </div>
   )
 }
 
-export default KonfirmasiBooking
+export default DataPelanggan
